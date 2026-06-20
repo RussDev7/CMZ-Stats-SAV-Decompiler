@@ -1,0 +1,1176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CastleMiner Z stats.sav Decompiler</title>
+<style>
+  :root { --bg:#0f1117; --panel:#171b24; --panel2:#202634; --text:#e8ecf1; --muted:#a8b3c2; --line:#31384a; --accent:#8ab4ff; --ok:#8ee38e; --warn:#ffd37a; --bad:#ff8a8a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:24px; border-bottom:1px solid var(--line); background:linear-gradient(180deg,#151927,#0f1117); }
+  h1 { margin:0 0 8px; font-size:24px; }
+  p { color:var(--muted); line-height:1.45; }
+  a { color:var(--accent); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  main { max-width:1200px; margin:0 auto; padding:20px; }
+  footer { max-width:1200px; margin:0 auto; padding:0 20px 28px; color:var(--muted); font-size:13px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; margin:14px 0; box-shadow:0 8px 24px rgba(0,0,0,.18); }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  .key-row { align-items:flex-end; }
+  .key-row label { flex:1 1 220px; }
+  .key-row button { min-height:41px; align-self:flex-end; white-space:nowrap; }
+  .repo-link { display:inline-flex; align-items:center; gap:6px; margin-top:4px; padding:7px 10px; border:1px solid var(--line); border-radius:999px; background:rgba(255,255,255,.035); font-size:13px; }
+  .repo-link:hover { border-color:var(--accent); text-decoration:none; }
+  input[type="file"] { padding:10px; background:var(--panel2); border:1px solid var(--line); border-radius:10px; color:var(--text); }
+  input[type="text"] { padding:10px; background:var(--panel2); border:1px solid var(--line); border-radius:10px; color:var(--text); min-width:220px; width:100%; }
+  label { color:var(--muted); font-size:13px; display:flex; flex-direction:column; gap:5px; }
+  button { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .status { margin-top:12px; color:var(--muted); }
+  .status.ok { color:var(--ok); } .status.warn { color:var(--warn); } .status.bad { color:var(--bad); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; }
+  .kv { display:grid; grid-template-columns:180px 1fr; gap:8px; padding:7px 0; border-bottom:1px dashed rgba(255,255,255,.08); }
+  .kv span:first-child { color:var(--muted); }
+  details { margin:12px 0; }
+  summary { cursor:pointer; color:var(--accent); font-weight:650; }
+  table { width:100%; border-collapse:collapse; margin-top:10px; font-size:14px; }
+  th,td { border-bottom:1px solid var(--line); padding:8px; text-align:left; vertical-align:top; }
+  th { color:var(--muted); font-weight:650; background:rgba(255,255,255,.03); position:sticky; top:0; }
+  code, pre { background:#0a0c12; color:#d8e3f6; border:1px solid var(--line); border-radius:10px; }
+  pre { padding:12px; overflow:auto; max-height:520px; }
+  .note { border-left:4px solid var(--accent); padding-left:12px; }
+  .small { font-size:13px; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>CastleMiner Z <code>stats.sav</code> Decompiler</h1>
+  <p>Standalone local parser. Pick a <code>stats.sav</code> file and it will decode SaveDevice-wrapped files, the DNA PlayerStats header, CMZ stats payload, input bindings, and optional MoreAchievements trailer.</p>
+  <a class="repo-link" href="https://github.com/RussDev7/CMZ-Stats-SAV-Decompiler" target="_blank" rel="noopener noreferrer">GitHub: CMZ Stats SAV Decompiler</a>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <input id="file" type="file" accept=".sav,.bin,application/octet-stream">
+      <button id="downloadJson" disabled>Download JSON</button>
+      <button id="copyJson" disabled>Copy JSON</button>
+    </div>
+    <div class="row key-row" style="margin-top:12px">
+      <label>SteamID64 key source
+        <input id="steamId" type="text" placeholder="7656119...">
+      </label>
+      <label>Old gamertag key source
+        <input id="gamerTagKey" type="text" placeholder="Only for pre-migration saves">
+      </label>
+      <label>Raw 16-byte key hex
+        <input id="rawKeyHex" type="text" placeholder="32 hex chars, optional">
+      </label>
+      <button id="parseAgain">Parse / Re-parse</button>
+    </div>
+    <div id="status" class="status">No file loaded.</div>
+    <p class="small note">This only reads the file in your browser. It does not upload anything. For encrypted SaveDevice files, enter either the SteamID64 folder name, the old gamertag used by pre-migration saves, or a raw 16-byte hex key.</p>
+  </section>
+
+  <section id="summary" class="card" style="display:none"></section>
+  <section id="tables" class="card" style="display:none"></section>
+  <section id="jsonCard" class="card" style="display:none">
+    <details open>
+      <summary>Raw JSON</summary>
+      <pre id="jsonOut"></pre>
+    </details>
+  </section>
+</main>
+<footer>
+  Built for CastleMiner Z save inspection. Source/release page: <a href="https://github.com/RussDev7/CMZ-Stats-SAV-Decompiler" target="_blank" rel="noopener noreferrer">RussDev7/CMZ-Stats-SAV-Decompiler</a>.
+</footer>
+<script>
+const BLOCK_NAMES = {
+  "0": "Empty",
+  "1": "Dirt",
+  "2": "Grass",
+  "3": "Sand",
+  "4": "Lantern",
+  "5": "FixedLantern",
+  "6": "Rock",
+  "7": "GoldOre",
+  "8": "IronOre",
+  "9": "CopperOre",
+  "10": "CoalOre",
+  "11": "DiamondOre",
+  "12": "SurfaceLava",
+  "13": "DeepLava",
+  "14": "Bedrock",
+  "15": "Snow",
+  "16": "Ice",
+  "17": "Log",
+  "18": "Leaves",
+  "19": "Wood",
+  "20": "BloodStone",
+  "21": "SpaceRock",
+  "22": "IronWall",
+  "23": "CopperWall",
+  "24": "GoldenWall",
+  "25": "DiamondWall",
+  "26": "Torch",
+  "27": "TorchPOSX",
+  "28": "TorchNEGZ",
+  "29": "TorchNEGX",
+  "30": "TorchPOSZ",
+  "31": "TorchPOSY",
+  "32": "TorchNEGY",
+  "33": "Crate",
+  "34": "NormalLowerDoorClosedZ",
+  "35": "NormalLowerDoorClosedX",
+  "36": "NormalLowerDoor",
+  "37": "NormalUpperDoorClosed",
+  "38": "NormalLowerDoorOpenZ",
+  "39": "NormalLowerDoorOpenX",
+  "40": "NormalUpperDoorOpen",
+  "41": "TNT",
+  "42": "C4",
+  "43": "Slime",
+  "44": "SpaceRockInventory",
+  "45": "GlassBasic",
+  "46": "GlassIron",
+  "47": "GlassStrong",
+  "48": "GlassMystery",
+  "49": "CrateStone",
+  "50": "CrateCopper",
+  "51": "CrateIron",
+  "52": "CrateGold",
+  "53": "CrateDiamond",
+  "54": "CrateBloodstone",
+  "55": "CrateSafe",
+  "56": "SpawnPointBasic",
+  "57": "SpawnPointBuilder",
+  "58": "SpawnPointCombat",
+  "59": "SpawnPointExplorer",
+  "60": "StrongLowerDoorClosedZ",
+  "61": "StrongLowerDoorClosedX",
+  "62": "StrongLowerDoor",
+  "63": "StrongUpperDoorClosed",
+  "64": "StrongLowerDoorOpenZ",
+  "65": "StrongLowerDoorOpenX",
+  "66": "StrongUpperDoorOpen",
+  "67": "LanternFancy",
+  "68": "TurretBlock",
+  "69": "LootBlock",
+  "70": "LuckyLootBlock",
+  "71": "BombBlock",
+  "72": "EnemySpawnOn",
+  "73": "EnemySpawnOff",
+  "74": "EnemySpawnRareOn",
+  "75": "EnemySpawnRareOff",
+  "76": "EnemySpawnAltar",
+  "77": "TeleportStation",
+  "78": "CraftingStation",
+  "79": "HellForge",
+  "80": "AlienSpawnOn",
+  "81": "AlienSpawnOff",
+  "82": "HellSpawnOn",
+  "83": "HellSpawnOff",
+  "84": "BossSpawnOn",
+  "85": "BossSpawnOff",
+  "86": "EnemySpawnDim",
+  "87": "EnemySpawnRareDim",
+  "88": "AlienSpawnDim",
+  "89": "HellSpawnDim",
+  "90": "BossSpawnDim",
+  "91": "AlienHordeOn",
+  "92": "AlienHordeOff",
+  "93": "AlienHordeDim",
+  "94": "Uninitialized"
+};
+const ITEM_NAMES = {
+  "0": "BareHands",
+  "1": "DirtBlock",
+  "2": "SandBlock",
+  "3": "RockBlock",
+  "4": "LogBlock",
+  "5": "WoodBlock",
+  "6": "LanternBlock",
+  "7": "BloodStoneBlock",
+  "8": "SpaceRock",
+  "9": "IronWall",
+  "10": "CopperWall",
+  "11": "GoldenWall",
+  "12": "DiamondWall",
+  "13": "Stick",
+  "14": "Torch",
+  "15": "Coal",
+  "16": "CopperOre",
+  "17": "IronOre",
+  "18": "GoldOre",
+  "19": "Diamond",
+  "20": "Iron",
+  "21": "Copper",
+  "22": "Gold",
+  "23": "StonePickAxe",
+  "24": "CopperPickAxe",
+  "25": "IronPickAxe",
+  "26": "GoldPickAxe",
+  "27": "DiamondPickAxe",
+  "28": "BloodstonePickAxe",
+  "29": "StoneSpade",
+  "30": "CopperSpade",
+  "31": "IronSpade",
+  "32": "GoldSpade",
+  "33": "DiamondSpade",
+  "34": "StoneAxe",
+  "35": "CopperAxe",
+  "36": "IronAxe",
+  "37": "GoldAxe",
+  "38": "DiamondAxe",
+  "39": "Compass",
+  "40": "Clock",
+  "41": "BrassCasing",
+  "42": "IronCasing",
+  "43": "GoldCasing",
+  "44": "Bullets",
+  "45": "IronBullets",
+  "46": "GoldBullets",
+  "47": "DiamondBullets",
+  "48": "BloodStoneBullets",
+  "49": "Knife",
+  "50": "AssultRifle",
+  "51": "Pistol",
+  "52": "PumpShotgun",
+  "53": "BoltActionRifle",
+  "54": "SMGGun",
+  "55": "GoldKnife",
+  "56": "GoldAssultRifle",
+  "57": "GoldPistol",
+  "58": "GoldPumpShotgun",
+  "59": "GoldBoltActionRifle",
+  "60": "GoldSMGGun",
+  "61": "DiamondKnife",
+  "62": "DiamondAssultRifle",
+  "63": "DiamondPistol",
+  "64": "DiamondPumpShotgun",
+  "65": "DiamondBoltActionRifle",
+  "66": "DiamondSMGGun",
+  "67": "BloodStoneKnife",
+  "68": "BloodStoneAssultRifle",
+  "69": "BloodStonePistol",
+  "70": "BloodStonePumpShotgun",
+  "71": "BloodStoneBoltActionRifle",
+  "72": "BloodStoneSMGGun",
+  "73": "Crate",
+  "74": "Snow",
+  "75": "Ice",
+  "76": "Door",
+  "77": "GPS",
+  "78": "TeleportGPS",
+  "79": "TNT",
+  "80": "C4",
+  "81": "SpaceKnife",
+  "82": "IronSpaceAssultRifle",
+  "83": "IronSpacePistol",
+  "84": "IronSpacePumpShotgun",
+  "85": "IronSpaceBoltActionRifle",
+  "86": "IronSpaceSMGGun",
+  "87": "CopperSpaceAssultRifle",
+  "88": "CopperSpacePistol",
+  "89": "CopperSpacePumpShotgun",
+  "90": "CopperSpaceBoltActionRifle",
+  "91": "CopperSpaceSMGGun",
+  "92": "GoldSpaceAssultRifle",
+  "93": "GoldSpacePistol",
+  "94": "GoldSpacePumpShotgun",
+  "95": "GoldSpaceBoltActionRifle",
+  "96": "GoldSpaceSMGGun",
+  "97": "DiamondSpaceAssultRifle",
+  "98": "DiamondSpacePistol",
+  "99": "DiamondSpacePumpShotgun",
+  "100": "DiamondSpaceBoltActionRifle",
+  "101": "DiamondSpaceSMGGun",
+  "102": "Slime",
+  "103": "RocketLauncher",
+  "104": "RocketLauncherGuided",
+  "105": "RocketAmmo",
+  "106": "GunPowder",
+  "107": "SpaceRockInventory",
+  "108": "ExplosivePowder",
+  "109": "LaserBullets",
+  "110": "Grenade",
+  "111": "DiamondCasing",
+  "112": "RocketLauncherShotFired",
+  "113": "RocketLauncherGuidedShotFired",
+  "114": "IronLaserSword",
+  "115": "CopperLaserSword",
+  "116": "GoldLaserSword",
+  "117": "DiamondLaserSword",
+  "118": "BloodStoneLaserSword",
+  "119": "LMGGun",
+  "120": "GoldLMGGun",
+  "121": "DiamondLMGGun",
+  "122": "BloodStoneLMGGun",
+  "123": "Chainsaw1",
+  "124": "Chainsaw2",
+  "125": "Chainsaw3",
+  "126": "StickyGrenade",
+  "127": "StoneContainer",
+  "128": "CopperContainer",
+  "129": "IronContainer",
+  "130": "GoldContainer",
+  "131": "DiamondContainer",
+  "132": "BloodstoneContainer",
+  "133": "SpawnBasic",
+  "134": "SpawnCombat",
+  "135": "SpawnExplorer",
+  "136": "SpawnBuilder",
+  "137": "GlassWindowWood",
+  "138": "GlassWindowIron",
+  "139": "GlassWindowGold",
+  "140": "GlassWindowDiamond",
+  "141": "BasicGrenadeLauncher",
+  "142": "AdvancedGrenadeLauncher",
+  "143": "LaserDrill",
+  "144": "MegaPickAxe",
+  "145": "Snowball",
+  "146": "Iceball",
+  "147": "DiamondDoor",
+  "148": "LanternFancyBlock",
+  "149": "PrecisionLaser",
+  "150": "MultiLaser",
+  "151": "TeleportStation",
+  "152": "MonsterBlock",
+  "153": "IronDoor",
+  "154": "TechDoor"
+};
+const BINDABLE_NAMES = {
+  "0": "None",
+  "520": "KeyBack",
+  "521": "KeyTab",
+  "525": "KeyEnter",
+  "531": "KeyPause",
+  "532": "KeyCapsLock",
+  "533": "KeyKana",
+  "537": "KeyKanji",
+  "539": "KeyEscape",
+  "540": "KeyImeCvt",
+  "541": "KeyImeNoCvt",
+  "544": "KeySpace",
+  "545": "KeyPageUp",
+  "546": "KeyPageDn",
+  "547": "KeyEnd",
+  "548": "KeyHome",
+  "549": "KeyLeft",
+  "550": "KeyUp",
+  "551": "KeyRight",
+  "552": "KeyDown",
+  "553": "KeySelect",
+  "554": "KeyPrint",
+  "555": "KeyExecute",
+  "556": "KeyPrntScr",
+  "557": "KeyInsert",
+  "558": "KeyDelete",
+  "559": "KeyHelp",
+  "560": "KeyD0",
+  "561": "KeyD1",
+  "562": "KeyD2",
+  "563": "KeyD3",
+  "564": "KeyD4",
+  "565": "KeyD5",
+  "566": "KeyD6",
+  "567": "KeyD7",
+  "568": "KeyD8",
+  "569": "KeyD9",
+  "577": "KeyA",
+  "578": "KeyB",
+  "579": "KeyC",
+  "580": "KeyD",
+  "581": "KeyE",
+  "582": "KeyF",
+  "583": "KeyG",
+  "584": "KeyH",
+  "585": "KeyI",
+  "586": "KeyJ",
+  "587": "KeyK",
+  "588": "KeyL",
+  "589": "KeyM",
+  "590": "KeyN",
+  "591": "KeyO",
+  "592": "KeyP",
+  "593": "KeyQ",
+  "594": "KeyR",
+  "595": "KeyS",
+  "596": "KeyT",
+  "597": "KeyU",
+  "598": "KeyV",
+  "599": "KeyW",
+  "600": "KeyX",
+  "601": "KeyY",
+  "602": "KeyZ",
+  "603": "KeyLeftWin",
+  "604": "KeyRightWin",
+  "605": "KeyApps",
+  "607": "KeySleep",
+  "608": "KeyNumPad0",
+  "609": "KeyNumPad1",
+  "610": "KeyNumPad2",
+  "611": "KeyNumPad3",
+  "612": "KeyNumPad4",
+  "613": "KeyNumPad5",
+  "614": "KeyNumPad6",
+  "615": "KeyNumPad7",
+  "616": "KeyNumPad8",
+  "617": "KeyNumPad9",
+  "618": "KeyMultiply",
+  "619": "KeyAdd",
+  "620": "KeySeparator",
+  "621": "KeySubtract",
+  "622": "KeyDecimal",
+  "623": "KeyDivide",
+  "624": "KeyF1",
+  "625": "KeyF2",
+  "626": "KeyF3",
+  "627": "KeyF4",
+  "628": "KeyF5",
+  "629": "KeyF6",
+  "630": "KeyF7",
+  "631": "KeyF8",
+  "632": "KeyF9",
+  "633": "KeyF10",
+  "634": "KeyF11",
+  "635": "KeyF12",
+  "636": "KeyF13",
+  "637": "KeyF14",
+  "638": "KeyF15",
+  "639": "KeyF16",
+  "640": "KeyF17",
+  "641": "KeyF18",
+  "642": "KeyF19",
+  "643": "KeyF20",
+  "644": "KeyF21",
+  "645": "KeyF22",
+  "646": "KeyF23",
+  "647": "KeyF24",
+  "656": "KeyNumLock",
+  "657": "KeyScroll",
+  "672": "KeyLShift",
+  "673": "KeyRShift",
+  "674": "KeyLeftCtrl",
+  "675": "KeyRightCtrl",
+  "676": "KeyLeftAlt",
+  "677": "KeyRightAlt",
+  "678": "KeyBrwseBack",
+  "679": "KeyBrwseFwd",
+  "680": "KeyBrwseRefresh",
+  "681": "KeyBrwseStop",
+  "682": "KeyBrwseSearch",
+  "683": "KeyBrwseFav",
+  "684": "KeyBrwseHome",
+  "685": "KeyMute",
+  "686": "KeyVolDown",
+  "687": "KeyVolUp",
+  "688": "KeyNextTrack",
+  "689": "KeyPrevTrack",
+  "690": "KeyStop",
+  "691": "KeyPlayPause",
+  "692": "KeyMail",
+  "693": "KeySelectMedia",
+  "694": "KeyApp1",
+  "695": "KeyApp2",
+  "698": "KeySemicolon",
+  "699": "KeyPlus",
+  "700": "KeyComma",
+  "701": "KeyMinus",
+  "702": "KeyPeriod",
+  "703": "KeyQuestion",
+  "704": "KeyTilde",
+  "714": "KeyChatGreen",
+  "715": "KeyChatOrange",
+  "731": "KeyLBracket",
+  "732": "KeyPipe",
+  "733": "KeyRBracket",
+  "734": "KeyQuotes",
+  "735": "Key8",
+  "738": "KeyBackslash",
+  "741": "KeyProcess",
+  "754": "KeyCopy",
+  "755": "KeyAuto",
+  "756": "KeyEnlW",
+  "758": "KeyAttn",
+  "759": "KeyCrsel",
+  "760": "KeyExsel",
+  "761": "KeyEraseEof",
+  "762": "KeyPlay",
+  "763": "KeyZoom",
+  "765": "KeyPa1",
+  "766": "KeyOemClear",
+  "1024": "MouseButtonLeft",
+  "1025": "MouseButtonMiddle",
+  "1026": "MouseButtonRight",
+  "1027": "MouseButton3",
+  "1028": "MouseButton4",
+  "1029": "MouseWheelUp",
+  "1030": "MouseWheelDown",
+  "2048": "ButtonDPadUp",
+  "2049": "ButtonDPadDown",
+  "2050": "ButtonDPadLeft",
+  "2051": "ButtonDPadRight",
+  "2052": "ButtonStart",
+  "2053": "ButtonBack",
+  "2054": "ButtonLStick",
+  "2055": "ButtonRStick",
+  "2056": "ButtonLShldr",
+  "2057": "ButtonRShldr",
+  "2058": "ButtonBigButton",
+  "2059": "ButtonA",
+  "2060": "ButtonB",
+  "2061": "ButtonX",
+  "2062": "ButtonY",
+  "2063": "ButtonRTrigger",
+  "2064": "ButtonLTrigger",
+  "2065": "ButtonRStickUp",
+  "2066": "ButtonRStickDn",
+  "2067": "ButtonRStickRt",
+  "2068": "ButtonRStickLt",
+  "2069": "ButtonLStickUp",
+  "2070": "ButtonLStickDn",
+  "2071": "ButtonLStickRt",
+  "2072": "ButtonLStickLt"
+};
+const FUNCTION_NAMES = {
+  "0": "Use",
+  "1": "Jump",
+  "2": "MoveForward",
+  "3": "MoveBackward",
+  "4": "StrafeLeft",
+  "5": "StrafeRight",
+  "6": "Sprint",
+  "7": "Shoulder_Activate",
+  "8": "Shoulder",
+  "9": "Activate",
+  "10": "Reload",
+  "11": "NextItem",
+  "12": "PreviousItem",
+  "13": "BlockUI",
+  "14": "PlayersScreen",
+  "15": "FlyMode",
+  "16": "TextChat",
+  "17": "DropQuickBarItem",
+  "18": "SwitchTray",
+  "19": "Tray1",
+  "20": "Tray2",
+  "21": "UseItem1",
+  "22": "UseItem2",
+  "23": "UseItem3",
+  "24": "UseItem4",
+  "25": "UseItem5",
+  "26": "UseItem6",
+  "27": "UseItem7",
+  "28": "UseItem8",
+  "29": "AltUseItem1",
+  "30": "AltUseItem2",
+  "31": "AltUseItem3",
+  "32": "AltUseItem4",
+  "33": "AltUseItem5",
+  "34": "AltUseItem6",
+  "35": "AltUseItem7",
+  "36": "AltUseItem8",
+  "37": "Count"
+};
+
+const FILE_IDENT = 1095783254;
+const SAVEDEVICE_IDENT = 1146311762; // RTSD
+const SAVEDEVICE_COMMON_KEY = new Uint8Array([236,34,252,119,2,225,246,242,214,172,157,191,175,246,57,246]);
+const DOTNET_EPOCH_MS = 62135596800000n;
+let lastParsed = null;
+
+class Reader {
+  constructor(buffer) {
+    this.dv = new DataView(buffer);
+    this.pos = 0;
+    this.decoder = new TextDecoder('utf-8', { fatal:false });
+  }
+  get length() { return this.dv.byteLength; }
+  remaining() { return this.length - this.pos; }
+  seek(pos) { this.pos = pos; }
+  tell() { return this.pos; }
+  require(n) { if (this.pos + n > this.length) throw new Error(`Unexpected EOF at 0x${this.pos.toString(16)} while reading ${n} byte(s).`); }
+  u8() { this.require(1); return this.dv.getUint8(this.pos++); }
+  bool() { return this.u8() !== 0; }
+  i32() { this.require(4); const v=this.dv.getInt32(this.pos,true); this.pos+=4; return v; }
+  u32() { this.require(4); const v=this.dv.getUint32(this.pos,true); this.pos+=4; return v; }
+  f32() { this.require(4); const v=this.dv.getFloat32(this.pos,true); this.pos+=4; return v; }
+  i64() { this.require(8); const v=this.dv.getBigInt64(this.pos,true); this.pos+=8; return v; }
+  u64() { this.require(8); const v=this.dv.getBigUint64(this.pos,true); this.pos+=8; return v; }
+  bytes(n) { this.require(n); const b=new Uint8Array(this.dv.buffer, this.pos, n); this.pos+=n; return new Uint8Array(b); }
+  read7BitEncodedInt() {
+    let count = 0, shift = 0;
+    while (shift !== 35) {
+      const b = this.u8();
+      count |= (b & 0x7f) << shift;
+      if ((b & 0x80) === 0) return count;
+      shift += 7;
+    }
+    throw new Error('Bad 7-bit encoded string length.');
+  }
+  str() {
+    const len = this.read7BitEncodedInt();
+    if (len < 0) throw new Error('Negative string length.');
+    const bytes = this.bytes(len);
+    return this.decoder.decode(bytes);
+  }
+}
+
+function ticksToIso(ticks) {
+  try {
+    if (typeof ticks !== 'bigint') ticks = BigInt(ticks);
+    if (ticks <= 0n) return { ticks:String(ticks), iso:null };
+    const ms = ticks / 10000n - DOTNET_EPOCH_MS;
+    const n = Number(ms);
+    if (!Number.isFinite(n)) return { ticks:String(ticks), iso:null };
+    const d = new Date(n);
+    if (Number.isNaN(d.getTime())) return { ticks:String(ticks), iso:null };
+    return { ticks:String(ticks), iso:d.toISOString() };
+  } catch { return { ticks:String(ticks), iso:null }; }
+}
+
+function timeSpanFromTicks(ticks) {
+  const t = typeof ticks === 'bigint' ? ticks : BigInt(ticks);
+  const totalSeconds = Number(t / 10000000n);
+  const hours = totalSeconds / 3600;
+  return { ticks:String(t), totalSeconds, totalMinutes: totalSeconds/60, totalHours: hours, display: formatDurationHours(hours) };
+}
+
+function formatDurationHours(hours) {
+  if (!Number.isFinite(hours)) return '';
+  const totalMinutes = Math.round(hours * 60);
+  const d = Math.floor(totalMinutes / 1440);
+  const h = Math.floor((totalMinutes % 1440) / 60);
+  const m = totalMinutes % 60;
+  const parts = [];
+  if (d) parts.push(`${d}d`);
+  if (h || d) parts.push(`${h}h`);
+  parts.push(`${m}m`);
+  return parts.join(' ');
+}
+
+function minutesObj(mins) {
+  return { totalMinutes: mins, totalHours: mins / 60, display: formatDurationHours(mins / 60) };
+}
+
+function nameOf(map, id) { return Object.prototype.hasOwnProperty.call(map, String(id)) ? map[String(id)] : `Unknown(${id})`; }
+
+
+function asArrayBuffer(bytes) {
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+function bytesEqual(a,b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i=0;i<a.length;i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+function hexOf(bytes) { return Array.from(bytes).map(b=>b.toString(16).padStart(2,'0')).join(''); }
+function bytesFromHex(hex) {
+  hex = (hex || '').replace(/[^0-9a-f]/gi,'');
+  if (hex.length !== 32) throw new Error('Raw key hex must be exactly 32 hex characters / 16 bytes.');
+  const out = new Uint8Array(16);
+  for (let i=0;i<16;i++) out[i] = parseInt(hex.slice(i*2,i*2+2), 16);
+  return out;
+}
+function readI32LE(bytes, pos) { return new DataView(bytes.buffer, bytes.byteOffset + pos, 4).getInt32(0, true); }
+function readU32LE(bytes, pos) { return new DataView(bytes.buffer, bytes.byteOffset + pos, 4).getUint32(0, true); }
+
+function makeNeedKeyError(wrapper) {
+  const e = new Error('This stats.sav is SaveDevice encrypted. Enter the SteamID64 folder name, old gamertag, or raw key hex, then click Parse / Re-parse.');
+  e.needKey = true;
+  e.wrapper = wrapper;
+  return e;
+}
+
+function getSelectedSaveKey() {
+  const rawHex = document.getElementById('rawKeyHex')?.value?.trim();
+  if (rawHex) return { key:bytesFromHex(rawHex), source:'Raw hex key' };
+
+  const steamId = document.getElementById('steamId')?.value?.trim();
+  if (steamId) return { key:md5Bytes(steamId + 'CMZ778'), source:'SteamID64 + CMZ778' };
+
+  const gamerTag = document.getElementById('gamerTagKey')?.value ?? '';
+  if (gamerTag.length > 0) return { key:md5Bytes(gamerTag + 'CMZ778'), source:'Old gamertag + CMZ778' };
+
+  return null;
+}
+
+async function parseStatsFile(buffer, fileName, fileSize) {
+  const unwrapped = await unwrapSaveDeviceIfNeeded(buffer);
+  const parsed = parseStatsSav(unwrapped.buffer, fileName, fileSize);
+  parsed.wrapper = unwrapped.wrapper;
+  if (unwrapped.wrapper?.warnings?.length) parsed.warnings.unshift(...unwrapped.wrapper.warnings);
+  return parsed;
+}
+
+async function unwrapSaveDeviceIfNeeded(buffer) {
+  const full = new Uint8Array(buffer);
+  if (full.length < 16 || readI32LE(full, 0) !== SAVEDEVICE_IDENT) {
+    return { buffer, wrapper:null };
+  }
+
+  const version = readI32LE(full, 4);
+  const options = readU32LE(full, 8);
+  const dataLength = readI32LE(full, 12);
+  const wrapper = {
+    present:true,
+    ident:'RTSD',
+    version,
+    options,
+    compressed:(options & 1) !== 0,
+    encrypted:(options & 2) !== 0,
+    dataLength,
+    warnings:[]
+  };
+
+  if (version < 3 || version > 5) wrapper.warnings.push(`SaveDevice wrapper version ${version} is outside expected range 3-5.`);
+  if (dataLength < 0 || 16 + dataLength > full.length) throw new Error(`SaveDevice data length is invalid: ${dataLength}.`);
+
+  let data = full.slice(16, 16 + dataLength);
+
+  if (wrapper.encrypted) {
+    if (data.length < 24) throw new Error('Encrypted SaveDevice payload is too short.');
+    const hashLength = readI32LE(data, 0);
+    if (hashLength <= 0 || hashLength > 64 || 4 + hashLength + 4 > data.length) throw new Error(`Invalid encrypted hash length: ${hashLength}.`);
+    const expectedHash = data.slice(4, 4 + hashLength);
+    const encryptedLength = readI32LE(data, 4 + hashLength);
+    const cipherStart = 4 + hashLength + 4;
+    if (encryptedLength <= 0 || cipherStart + encryptedLength > data.length) throw new Error(`Invalid encrypted data length: ${encryptedLength}.`);
+    const cipher = data.slice(cipherStart, cipherStart + encryptedLength);
+
+    const actualHash = md5Bytes(cipher);
+    wrapper.md5Verified = bytesEqual(expectedHash, actualHash);
+    if (!wrapper.md5Verified) wrapper.warnings.push(`Encrypted payload MD5 did not match. Expected ${hexOf(expectedHash)}, got ${hexOf(actualHash)}.`);
+
+    const keyInfo = getSelectedSaveKey();
+    if (!keyInfo) throw makeNeedKeyError(wrapper);
+    wrapper.keySource = keyInfo.source;
+
+    if (cipher.length % 16 !== 0) throw new Error('Encrypted payload length is not a multiple of 16 bytes.');
+    const plainPadded = aes128EcbDecrypt(cipher, keyInfo.key);
+    const plainLength = readI32LE(plainPadded, 0);
+    if (plainLength < 0 || plainLength > plainPadded.length - 4) {
+      throw new Error('Decrypt failed. The file is encrypted, but the provided SteamID/gamertag/key did not produce a valid payload length.');
+    }
+    data = plainPadded.slice(4, 4 + plainLength);
+    wrapper.decryptedLength = data.length;
+  }
+
+  if (wrapper.compressed) {
+    data = await inflateSaveDeviceBytes(data);
+    wrapper.decompressedLength = data.length;
+  }
+
+  return { buffer:asArrayBuffer(data), wrapper };
+}
+
+async function inflateSaveDeviceBytes(data) {
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error('This browser does not support DecompressionStream. Use current Chrome/Edge, or decrypt/decompress with a local tool first.');
+  }
+
+  const errors = [];
+  for (const format of ['deflate', 'deflate-raw']) {
+    try {
+      const ds = new DecompressionStream(format);
+      const inflatedBuffer = await new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer();
+      const inflated = new Uint8Array(inflatedBuffer);
+      if (inflated.length < 4) throw new Error('Inflated data is too short.');
+      const payloadLength = readI32LE(inflated, 0);
+      if (payloadLength < 0 || payloadLength > inflated.length - 4) throw new Error(`Invalid inner compressed length ${payloadLength}.`);
+      return inflated.slice(4, 4 + payloadLength);
+    } catch (e) {
+      errors.push(`${format}: ${e.message}`);
+    }
+  }
+  throw new Error('Could not decompress SaveDevice payload. ' + errors.join(' | '));
+}
+
+function md5Bytes(input){
+  const bytes = (typeof input === 'string') ? new TextEncoder().encode(input) : input;
+  const origLen = bytes.length;
+  const padLen = (56 - ((origLen + 1) % 64) + 64) % 64;
+  const total = origLen + 1 + padLen + 8;
+  const msg = new Uint8Array(total);
+  msg.set(bytes); msg[origLen] = 0x80;
+  let bitLen = BigInt(origLen) * 8n;
+  for (let i=0;i<8;i++) msg[total-8+i] = Number((bitLen >> BigInt(8*i)) & 0xffn);
+  const K = md5Bytes.K || (md5Bytes.K = Array.from({length:64},(_,i)=>Math.floor(Math.abs(Math.sin(i+1))*4294967296)>>>0));
+  const S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  let a0=0x67452301>>>0, b0=0xefcdab89>>>0, c0=0x98badcfe>>>0, d0=0x10325476>>>0;
+  const rotl=(x,n)=>((x<<n)|(x>>>(32-n)))>>>0;
+  for (let off=0; off<msg.length; off+=64) {
+    const M=[];
+    for (let i=0;i<16;i++) { const j=off+i*4; M[i]=(msg[j]|(msg[j+1]<<8)|(msg[j+2]<<16)|(msg[j+3]<<24))>>>0; }
+    let A=a0,B=b0,C=c0,D=d0;
+    for (let i=0;i<64;i++) {
+      let F,g;
+      if (i<16) { F=((B&C)|((~B)&D))>>>0; g=i; }
+      else if (i<32) { F=((D&B)|((~D)&C))>>>0; g=(5*i+1)%16; }
+      else if (i<48) { F=(B^C^D)>>>0; g=(3*i+5)%16; }
+      else { F=(C^(B|(~D)))>>>0; g=(7*i)%16; }
+      const tmp=D; D=C; C=B;
+      B=(B + rotl((A + F + K[i] + M[g])>>>0, S[i]))>>>0;
+      A=tmp;
+    }
+    a0=(a0+A)>>>0; b0=(b0+B)>>>0; c0=(c0+C)>>>0; d0=(d0+D)>>>0;
+  }
+  const out=new Uint8Array(16); const vals=[a0,b0,c0,d0];
+  for (let i=0;i<4;i++) { const v=vals[i]; out[i*4]=v&255; out[i*4+1]=(v>>>8)&255; out[i*4+2]=(v>>>16)&255; out[i*4+3]=(v>>>24)&255; }
+  return out;
+}
+
+const AES_SBOX=[0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16];
+const AES_INV_SBOX=[0x52,0x09,0x6a,0xd5,0x30,0x36,0xa5,0x38,0xbf,0x40,0xa3,0x9e,0x81,0xf3,0xd7,0xfb,0x7c,0xe3,0x39,0x82,0x9b,0x2f,0xff,0x87,0x34,0x8e,0x43,0x44,0xc4,0xde,0xe9,0xcb,0x54,0x7b,0x94,0x32,0xa6,0xc2,0x23,0x3d,0xee,0x4c,0x95,0x0b,0x42,0xfa,0xc3,0x4e,0x08,0x2e,0xa1,0x66,0x28,0xd9,0x24,0xb2,0x76,0x5b,0xa2,0x49,0x6d,0x8b,0xd1,0x25,0x72,0xf8,0xf6,0x64,0x86,0x68,0x98,0x16,0xd4,0xa4,0x5c,0xcc,0x5d,0x65,0xb6,0x92,0x6c,0x70,0x48,0x50,0xfd,0xed,0xb9,0xda,0x5e,0x15,0x46,0x57,0xa7,0x8d,0x9d,0x84,0x90,0xd8,0xab,0x00,0x8c,0xbc,0xd3,0x0a,0xf7,0xe4,0x58,0x05,0xb8,0xb3,0x45,0x06,0xd0,0x2c,0x1e,0x8f,0xca,0x3f,0x0f,0x02,0xc1,0xaf,0xbd,0x03,0x01,0x13,0x8a,0x6b,0x3a,0x91,0x11,0x41,0x4f,0x67,0xdc,0xea,0x97,0xf2,0xcf,0xce,0xf0,0xb4,0xe6,0x73,0x96,0xac,0x74,0x22,0xe7,0xad,0x35,0x85,0xe2,0xf9,0x37,0xe8,0x1c,0x75,0xdf,0x6e,0x47,0xf1,0x1a,0x71,0x1d,0x29,0xc5,0x89,0x6f,0xb7,0x62,0x0e,0xaa,0x18,0xbe,0x1b,0xfc,0x56,0x3e,0x4b,0xc6,0xd2,0x79,0x20,0x9a,0xdb,0xc0,0xfe,0x78,0xcd,0x5a,0xf4,0x1f,0xdd,0xa8,0x33,0x88,0x07,0xc7,0x31,0xb1,0x12,0x10,0x59,0x27,0x80,0xec,0x5f,0x60,0x51,0x7f,0xa9,0x19,0xb5,0x4a,0x0d,0x2d,0xe5,0x7a,0x9f,0x93,0xc9,0x9c,0xef,0xa0,0xe0,0x3b,0x4d,0xae,0x2a,0xf5,0xb0,0xc8,0xeb,0xbb,0x3c,0x83,0x53,0x99,0x61,0x17,0x2b,0x04,0x7e,0xba,0x77,0xd6,0x26,0xe1,0x69,0x14,0x63,0x55,0x21,0x0c,0x7d];
+function gfMul(a,b){ let p=0; for(let i=0;i<8;i++){ if(b&1)p^=a; const hi=a&0x80; a=(a<<1)&0xff; if(hi)a^=0x1b; b>>=1; } return p; }
+function aesKeyExpansion(key){
+  const w=new Uint8Array(176); w.set(key); const rcon=[0,1,2,4,8,16,32,64,128,27,54]; let bytes=16, r=1; const temp=new Uint8Array(4);
+  while(bytes<176){ for(let i=0;i<4;i++) temp[i]=w[bytes-4+i]; if(bytes%16===0){ const t=temp[0]; temp[0]=AES_SBOX[temp[1]]^rcon[r++]; temp[1]=AES_SBOX[temp[2]]; temp[2]=AES_SBOX[temp[3]]; temp[3]=AES_SBOX[t]; } for(let i=0;i<4;i++){ w[bytes]=w[bytes-16]^temp[i]; bytes++; } }
+  return w;
+}
+function addRoundKey(s,w,round){ const off=round*16; for(let i=0;i<16;i++) s[i]^=w[off+i]; }
+function invShiftRows(s){ const t=s.slice(); s[1]=t[13]; s[5]=t[1]; s[9]=t[5]; s[13]=t[9]; s[2]=t[10]; s[6]=t[14]; s[10]=t[2]; s[14]=t[6]; s[3]=t[7]; s[7]=t[11]; s[11]=t[15]; s[15]=t[3]; }
+function invSubBytes(s){ for(let i=0;i<16;i++) s[i]=AES_INV_SBOX[s[i]]; }
+function invMixColumns(s){ for(let c=0;c<4;c++){ const i=c*4,a0=s[i],a1=s[i+1],a2=s[i+2],a3=s[i+3]; s[i]=gfMul(14,a0)^gfMul(11,a1)^gfMul(13,a2)^gfMul(9,a3); s[i+1]=gfMul(9,a0)^gfMul(14,a1)^gfMul(11,a2)^gfMul(13,a3); s[i+2]=gfMul(13,a0)^gfMul(9,a1)^gfMul(14,a2)^gfMul(11,a3); s[i+3]=gfMul(11,a0)^gfMul(13,a1)^gfMul(9,a2)^gfMul(14,a3); } }
+function aes128EcbDecrypt(cipher,key){
+  if (key.length !== 16) throw new Error('AES key must be 16 bytes.');
+  const w=aesKeyExpansion(key); const out=new Uint8Array(cipher.length);
+  for(let off=0; off<cipher.length; off+=16){ const s=new Uint8Array(cipher.slice(off, off+16)); addRoundKey(s,w,10); for(let r=9;r>=1;r--){ invShiftRows(s); invSubBytes(s); addRoundKey(s,w,r); invMixColumns(s); } invShiftRows(s); invSubBytes(s); addRoundKey(s,w,0); out.set(s,off); }
+  return out;
+}
+
+function parseStatsSav(buffer, fileName, fileSize) {
+  const r = new Reader(buffer);
+  const out = {
+    file: { name:fileName, size:fileSize },
+    header: {},
+    cmz: {},
+    blocksDug: [],
+    itemStats: [],
+    banList: [],
+    inputBindings: {},
+    extraTrailer: null,
+    trailingBytes: null,
+    warnings: [],
+    offsets: {}
+  };
+
+  out.offsets.headerStart = r.tell();
+  const ident = r.i32();
+  const version = r.i32();
+  out.header.fileIdent = ident;
+  out.header.fileIdentHex = '0x' + (ident >>> 0).toString(16).padStart(8,'0');
+  out.header.validIdent = ident === FILE_IDENT;
+  if (ident !== FILE_IDENT) out.warnings.push(`FileIdent did not match CastleMiner Z PlayerStats. Expected ${FILE_IDENT}, got ${ident}.`);
+  out.header.version = version;
+  out.header.gamerTag = r.str();
+  out.header.dateRecorded = ticksToIso(r.i64());
+
+  out.offsets.cmzDataStart = r.tell();
+  out.cmz.timeOfPurchase = ticksToIso(r.i64());
+  if (version < 0 || version > 7) {
+    out.warnings.push(`Unsupported CMZ player stats version ${version}. Vanilla supports 0 through 7 and stops after TimeOfPurchase for invalid versions.`);
+    out.trailingBytes = readTrailing(r);
+    return out;
+  }
+
+  out.cmz.firstPlayTime = ticksToIso(r.i64());
+  out.cmz.timeInTrial = minutesObj(r.f32());
+  out.cmz.timeInFull = minutesObj(r.f32());
+  out.cmz.timeInMenu = minutesObj(r.f32());
+
+  let count = r.i32();
+  out.cmz.blocksDugCount = count;
+  sanityCount(out, 'BlocksDug', count, r.remaining(), 8);
+  for (let i=0; i<count; i++) {
+    const id = r.i32();
+    const dug = r.i32();
+    out.blocksDug.push({ id, name:nameOf(BLOCK_NAMES, id), dug });
+  }
+
+  count = r.i32();
+  out.cmz.itemStatsCount = count;
+  sanityCount(out, 'ItemStats', count, r.remaining(), 36);
+  for (let i=0; i<count; i++) {
+    const id = r.i32();
+    const timeHeldTicks = r.i64();
+    out.itemStats.push({
+      id,
+      name:nameOf(ITEM_NAMES, id),
+      timeHeld: timeSpanFromTicks(timeHeldTicks),
+      crafted:r.i32(),
+      used:r.i32(),
+      hits:r.i32(),
+      killsZombies:r.i32(),
+      killsSkeleton:r.i32(),
+      killsHell:r.i32()
+    });
+  }
+
+  count = r.i32();
+  out.cmz.banListCount = count;
+  sanityCount(out, 'BanList', count, r.remaining(), 16);
+  for (let i=0; i<count; i++) {
+    const playerId = r.u64();
+    const ticks = r.i64();
+    out.banList.push({ playerId:String(playerId), bannedAt:ticksToIso(ticks) });
+  }
+
+  if (version > 6) out.cmz.secondTrayFaded = r.bool();
+  else out.cmz.secondTrayFaded = null;
+
+  out.cmz.invertYAxis = r.bool();
+  out.cmz.brightness = r.f32();
+  out.cmz.musicVolume = r.f32();
+  out.cmz.controllerSensitivity = r.f32();
+  out.cmz.autoClimb = r.bool();
+  out.cmz.drawDistance = r.u8();
+  out.cmz.postOnAchievement = r.bool();
+  out.cmz.postOnHost = r.bool();
+  out.cmz.autoClimbDuplicate = r.bool();
+
+  if (version > 2) {
+    out.inputBindings = parseInputBindings(r, out);
+  } else {
+    out.inputBindings = { present:false, note:'Version <= 2 uses default controller mapping; no binding payload is stored.' };
+  }
+
+  if (version > 3) out.cmz.musicMute = r.bool();
+  else out.cmz.musicMute = null;
+
+  parseOptionalTrailer(r, out);
+  return out;
+}
+
+function sanityCount(out, label, count, remaining, itemSize) {
+  if (count < 0) out.warnings.push(`${label} count is negative: ${count}.`);
+  if (count > 100000) out.warnings.push(`${label} count is unusually large: ${count}.`);
+  if (count * itemSize > remaining) out.warnings.push(`${label} count may exceed remaining file size. Count=${count}, remaining=${remaining} bytes.`);
+}
+
+function parseInputBindings(r, out) {
+  const start = r.tell();
+  const version = r.i32();
+  const result = { present:true, startOffset:start, version, bindings:[] };
+  if (version !== 0) {
+    result.warning = 'InputBinding version is not 0; vanilla LoadData would return early here.';
+    out.warnings.push(result.warning);
+    return result;
+  }
+  const keyCount = r.i32();
+  result.keyCount = keyCount;
+  sanityCount(out, 'InputBinding', keyCount, r.remaining(), 16);
+  for (let i=0; i<keyCount; i++) {
+    const functionId = r.i32();
+    const keyMouse1 = r.i32();
+    const keyMouse2 = r.i32();
+    const controller = r.i32();
+    result.bindings.push({
+      functionId,
+      functionName:nameOf(FUNCTION_NAMES, functionId),
+      keyMouse1: { id:keyMouse1, name:nameOf(BINDABLE_NAMES, keyMouse1) },
+      keyMouse2: { id:keyMouse2, name:nameOf(BINDABLE_NAMES, keyMouse2) },
+      controller: { id:controller, name:nameOf(BINDABLE_NAMES, controller) }
+    });
+  }
+  result.endOffset = r.tell();
+  return result;
+}
+
+function parseOptionalTrailer(r, out) {
+  out.offsets.afterVanillaData = r.tell();
+  if (r.remaining() <= 0) return;
+
+  const pos = r.tell();
+  try {
+    const magic = r.str();
+    if (magic === 'MA_EXTRA_V1') {
+      out.extraTrailer = {
+        magic,
+        maxDistanceTraveled: r.f32(),
+        maxDepth: r.f32(),
+        dragonsKilledWithGuidedMissile: r.i32(),
+        undeadDragonKills: r.i32(),
+        startOffset: pos,
+        endOffset: r.tell()
+      };
+      if (r.remaining() > 0) out.trailingBytes = readTrailing(r);
+    } else {
+      r.seek(pos);
+      out.trailingBytes = readTrailing(r);
+      out.warnings.push(`Found ${out.trailingBytes.count} trailing byte(s), but no recognized MoreAchievements trailer magic.`);
+    }
+  } catch (e) {
+    r.seek(pos);
+    out.trailingBytes = readTrailing(r);
+    out.warnings.push('Could not parse trailing data as a .NET string trailer: ' + e.message);
+  }
+}
+
+function readTrailing(r) {
+  const start = r.tell();
+  const bytes = r.bytes(r.remaining());
+  return { startOffset:start, count:bytes.length, hexPreview:Array.from(bytes.slice(0,128)).map(b=>b.toString(16).padStart(2,'0')).join(' ') };
+}
+
+function escapeHtml(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function render(parsed) {
+  const summary = document.getElementById('summary');
+  const tables = document.getElementById('tables');
+  const jsonCard = document.getElementById('jsonCard');
+  summary.style.display = tables.style.display = jsonCard.style.display = 'block';
+
+  const h = parsed.header, c = parsed.cmz;
+  const headerRows = [
+    ['File', `${parsed.file.name} (${parsed.file.size} bytes)`],
+    ['SaveDevice wrapped', parsed.wrapper ? 'Yes' : 'No'],
+    ['Valid header', h.validIdent ? 'Yes' : 'No'],
+    ['Version', h.version],
+    ['GamerTag', h.gamerTag],
+    ['DateRecorded', fmtDate(h.dateRecorded)],
+    ['TimeOfPurchase', fmtDate(c.timeOfPurchase)],
+    ['FirstPlayTime', fmtDate(c.firstPlayTime)],
+    ['TimeInFull', c.timeInFull?.display ?? ''],
+    ['TimeInMenu', c.timeInMenu?.display ?? ''],
+    ['TimeInTrial', c.timeInTrial?.display ?? ''],
+    ['BlocksDug entries', parsed.blocksDug.length],
+    ['ItemStats entries', parsed.itemStats.length],
+    ['BanList entries', parsed.banList.length],
+    ['Extra trailer', parsed.extraTrailer ? parsed.extraTrailer.magic : 'None detected']
+  ];
+  summary.innerHTML = `<h2>Summary</h2>${warningsHtml(parsed)}<div class="grid"><div>${kvRows(headerRows)}</div><div>${settingsHtml(c)}</div></div>`;
+
+  let html = '';
+  if (parsed.wrapper) {
+    const w = parsed.wrapper;
+    html += tableSection('SaveDevice Wrapper', ['Field','Value'], [
+      ['Ident', w.ident], ['Version', w.version], ['Options', w.options], ['Compressed', w.compressed], ['Encrypted', w.encrypted], ['Payload length', w.dataLength], ['MD5 verified', w.md5Verified ?? 'n/a'], ['Key source', w.keySource ?? 'n/a'], ['Decrypted length', w.decryptedLength ?? 'n/a'], ['Decompressed length', w.decompressedLength ?? 'n/a']
+    ]);
+  }
+  html += tableSection('Blocks Dug', ['ID','Block','Dug'], parsed.blocksDug.sort((a,b)=>b.dug-a.dug).map(x=>[x.id,x.name,x.dug]));
+  html += tableSection('Item Stats', ['ID','Item','Time Held','Crafted','Used','Hits','Zombie Kills','Skeleton Kills','Hell Kills'], parsed.itemStats.sort((a,b)=>(b.used+b.crafted+b.hits)-(a.used+a.crafted+a.hits)).map(x=>[x.id,x.name,x.timeHeld.display,x.crafted,x.used,x.hits,x.killsZombies,x.killsSkeleton,x.killsHell]));
+  html += tableSection('Ban List', ['Steam/Player ID','Banned At'], parsed.banList.map(x=>[x.playerId,fmtDate(x.bannedAt)]));
+  if (parsed.inputBindings?.bindings) {
+    html += tableSection('Input Bindings', ['Function ID','Function','Key/Mouse 1','Key/Mouse 2','Controller'], parsed.inputBindings.bindings.map(x=>[x.functionId,x.functionName,bindFmt(x.keyMouse1),bindFmt(x.keyMouse2),bindFmt(x.controller)]));
+  }
+  if (parsed.extraTrailer) {
+    const e = parsed.extraTrailer;
+    html += tableSection('MoreAchievements Extra Trailer', ['Field','Value'], [
+      ['Magic', e.magic], ['MaxDistanceTraveled', e.maxDistanceTraveled], ['MaxDepth', e.maxDepth], ['DragonsKilledWithGuidedMissile', e.dragonsKilledWithGuidedMissile], ['UndeadDragonKills', e.undeadDragonKills]
+    ]);
+  }
+  if (parsed.trailingBytes) {
+    html += `<details><summary>Trailing / Unknown Bytes</summary><p class="small">${parsed.trailingBytes.count} byte(s) at offset ${parsed.trailingBytes.startOffset}.</p><pre>${escapeHtml(parsed.trailingBytes.hexPreview)}</pre></details>`;
+  }
+  html += `<p class="small note">Note: vanilla Steam-backed stats like TotalKills, MaxDaysSurvived, TimeOnline, etc. are not generally written into the local <code>stats.sav</code> payload. This file mainly stores local timers, block/item counts, settings, bindings, bans, and any modded trailer data.</p>`;
+  tables.innerHTML = html;
+  document.getElementById('jsonOut').textContent = JSON.stringify(parsed, null, 2);
+}
+
+function warningsHtml(parsed) {
+  if (!parsed.warnings.length) return '<p class="status ok">Parsed successfully.</p>';
+  return '<div class="status warn"><strong>Warnings:</strong><ul>' + parsed.warnings.map(w=>`<li>${escapeHtml(w)}</li>`).join('') + '</ul></div>';
+}
+
+function fmtDate(obj) {
+  if (!obj) return '';
+  if (typeof obj === 'string') return obj;
+  return obj.iso ? `${obj.iso} (ticks=${obj.ticks})` : `ticks=${obj.ticks}`;
+}
+
+function settingsHtml(c) {
+  const rows = [
+    ['SecondTrayFaded', c.secondTrayFaded], ['InvertYAxis', c.invertYAxis], ['Brightness', c.brightness], ['MusicVolume', c.musicVolume], ['MusicMute', c.musicMute],
+    ['ControllerSensitivity', c.controllerSensitivity], ['AutoClimb', c.autoClimb], ['AutoClimb duplicate', c.autoClimbDuplicate], ['DrawDistance', c.drawDistance], ['PostOnAchievement', c.postOnAchievement], ['PostOnHost', c.postOnHost]
+  ];
+  return `<h3>Settings</h3>${kvRows(rows)}`;
+}
+
+function kvRows(rows) { return rows.map(([k,v])=>`<div class="kv"><span>${escapeHtml(k)}</span><span>${escapeHtml(String(v ?? ''))}</span></div>`).join(''); }
+
+function tableSection(title, headers, rows) {
+  if (!rows || rows.length === 0) return `<details><summary>${escapeHtml(title)} (0)</summary><p class="small">No entries.</p></details>`;
+  return `<details open><summary>${escapeHtml(title)} (${rows.length})</summary><div style="overflow:auto"><table><thead><tr>${headers.map(h=>`<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+}
+
+function bindFmt(x) { return `${x.name} (${x.id})`; }
+
+function renderWrapperOnly(wrapper) {
+  const summary = document.getElementById('summary');
+  const tables = document.getElementById('tables');
+  const jsonCard = document.getElementById('jsonCard');
+  summary.style.display = 'block';
+  tables.style.display = 'none';
+  jsonCard.style.display = 'none';
+  summary.innerHTML = `<h2>SaveDevice wrapper detected</h2><p class="status warn">The file header was decoded, but the payload is encrypted. Enter the SteamID64 folder name, old gamertag, or raw key hex and click Parse / Re-parse.</p>${tableSection('Wrapper', ['Field','Value'], [
+    ['Ident', wrapper.ident], ['Version', wrapper.version], ['Options', wrapper.options], ['Compressed', wrapper.compressed], ['Encrypted', wrapper.encrypted], ['Payload length', wrapper.dataLength], ['MD5 verified', wrapper.md5Verified ?? 'not checked yet']
+  ])}`;
+}
+
+function setStatus(text, cls='') {
+  const el = document.getElementById('status');
+  el.className = 'status ' + cls;
+  el.textContent = text;
+}
+
+let lastFile = null;
+
+async function parseCurrentFile() {
+  const file = lastFile || document.getElementById('file').files?.[0];
+  if (!file) { setStatus('No file selected.', 'warn'); return; }
+  lastFile = file;
+  try {
+    const buffer = await file.arrayBuffer();
+    lastParsed = await parseStatsFile(buffer, file.name, file.size);
+    render(lastParsed);
+    setStatus(`Loaded ${file.name}. Parsed ${lastParsed.blocksDug.length} block entries and ${lastParsed.itemStats.length} item entries.`, lastParsed.warnings.length ? 'warn' : 'ok');
+    document.getElementById('downloadJson').disabled = false;
+    document.getElementById('copyJson').disabled = false;
+  } catch (e) {
+    lastParsed = null;
+    if (e.needKey && e.wrapper) {
+      renderWrapperOnly(e.wrapper);
+      setStatus(e.message, 'warn');
+    } else {
+      setStatus('Parse failed: ' + e.message, 'bad');
+      document.getElementById('summary').style.display = 'none';
+      document.getElementById('tables').style.display = 'none';
+      document.getElementById('jsonCard').style.display = 'none';
+    }
+    document.getElementById('downloadJson').disabled = true;
+    document.getElementById('copyJson').disabled = true;
+  }
+}
+
+document.getElementById('file').addEventListener('change', async (ev) => {
+  lastFile = ev.target.files?.[0] || null;
+  await parseCurrentFile();
+});
+
+document.getElementById('parseAgain').addEventListener('click', parseCurrentFile);
+
+document.getElementById('downloadJson').addEventListener('click', () => {
+  if (!lastParsed) return;
+  const blob = new Blob([JSON.stringify(lastParsed, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = (lastParsed.file.name || 'stats.sav') + '.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById('copyJson').addEventListener('click', async () => {
+  if (!lastParsed) return;
+  await navigator.clipboard.writeText(JSON.stringify(lastParsed, null, 2));
+  setStatus('JSON copied to clipboard.', 'ok');
+});
+</script>
+</body>
+</html>
